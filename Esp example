@@ -1,37 +1,53 @@
-local LIBRARY_URL = "https://raw.githubusercontent.com/14273l/Fov-Library/refs/heads/main/Fov%20library"
-assert(type(loadstring) == "function", "This example requires loadstring support")
-local source = game:HttpGet(LIBRARY_URL)
-local chunk, compileError = loadstring(source, "FovLibrary")
-assert(chunk, compileError)
-local FOV = chunk()
+-- FOV library example. No menu/UI library or local files are required.
+local FovLibrary = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/14273l/Fov-Library/main/Fov%20library"
+))()
 
-local circle = FOV.new({
-	Name = "FovExample",
-	Radius = 125, -- 250px diameter.
-	Visible = true,
-	FollowMouse = true,
-	Color = Color3.fromRGB(255, 255, 255),
-	Thickness = 1,
-	Outline = true,
-	Filled = true,
-	FillTransparency = 0.8,
-	Shadow = true,
-	ShadowColor = Color3.fromRGB(169, 150, 249),
-	ShadowBlurRadius = UDim.new(0, 20),
-	ShadowTransparency = 0.5,
-	ShadowShowBehindParent = false,
+local Circle = FovLibrary:Create({
+    Visible = true,
+    Radius = 137.5, -- Pixels; 275px diameter.
+    PositionMode = "Center", -- "Center", "Mouse", or "Custom".
+    Position = Vector2.new(500, 350), -- Used only in Custom mode.
+    Offset = Vector2.new(0, 0),
+
+    Color = Color3.fromRGB(255, 255, 255),
+    Transparency = 0,
+    Thickness = 1,
+    Outline = true,
+    OutlineColor = Color3.fromRGB(0, 0, 0),
+    OutlineTransparency = 0,
+
+    Fill = true,
+    FillColor = Color3.fromRGB(255, 255, 255),
+    FillTransparency = 0.8,
+    Gradient = true,
+    GradientColor1 = Color3.fromRGB(0, 0, 0),
+    GradientColor2 = Color3.fromRGB(0, 36, 255),
+    GradientRotation = -180,
+
+    Glow = true,
+    GlowColor = Color3.fromRGB(51, 44, 255),
+    GlowTransparency = 0.5,
+    GlowSize = 20,
+    GlowSpread = 1,
+    GlowPulse = true,
+    GlowPulseAmount = 0.35,
+
+    Animated = true,
+    AnimationMode = "Rotate + flow", -- "Rotate", "Flow", or "Rotate + flow".
+    AnimationSpeed = 0.2, -- Cycles per second.
+    AnimationAmount = 0.25,
 })
 
--- Uncomment the controls you want to try:
--- circle:SetRadius(180)
--- circle:SetColor(Color3.fromRGB(169, 150, 249))
--- circle:Update({ Filled = false, Thickness = 2, Shadow = false })
--- circle:SetPosition(Vector2.new(400, 300)) -- Fixed position; stops tracking.
--- circle:Center() -- Follow the viewport center instead of the mouse.
--- circle:SetFollowMouse(true)
--- circle:SetVisible(false)
--- circle:SetVisible(true)
--- print(circle:ContainsPoint(Vector2.new(400, 300)))
--- circle:Destroy() -- Remove the overlay and disconnect tracking.
+-- Change settings after creation; uncomment whichever examples you need:
+-- Circle:SetRadius(180)
+-- Circle:Update({ Color = Color3.fromRGB(170, 120, 255), GlowSize = 30 })
+-- Circle:Update({ PositionMode = "Mouse" })
+-- Circle:SetPosition(Vector2.new(500, 350)) -- Switches to Custom mode.
+-- Circle:Update({ Fill = false, Glow = false })
+-- Circle:Update({ Animated = false })
+-- Circle:SetVisible(false)
+-- Circle:SetVisible(true)
+-- Circle:Destroy() -- Removes this circle and releases its connections.
 
-return circle
+return Circle
