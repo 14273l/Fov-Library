@@ -1,7 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local GuiService = game:GetService("GuiService")
 
 local FovLibrary = {}
 local Circle = {}
@@ -134,10 +133,8 @@ function Circle:_Place()
     else
         local Position = Settings.Position
         if Settings.PositionMode == "Mouse" then
-            -- AbsolutePosition is relative to the core-UI safe area's origin;
-            -- GetMouseLocation is relative to the physical screen's origin.
-            local GuiInset = GuiService:GetGuiInset()
-            Position = UserInputService:GetMouseLocation() - GuiInset - self.Parts.Canvas.AbsolutePosition
+            -- Both values are screen-space coordinates, including any GUI inset.
+            Position = UserInputService:GetMouseLocation() - self.Parts.Canvas.AbsolutePosition
         end
         Position += Offset
         self.Parts.Root.Position = UDim2.fromOffset(Position.X, Position.Y)
@@ -283,9 +280,6 @@ function FovLibrary:Create(Options)
         Gui = New("ScreenGui", {
             Name = "Fov Library",
             IgnoreGuiInset = true,
-            ScreenInsets = Enum.ScreenInsets.None,
-            SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
-            ClipToDeviceSafeArea = false,
             ResetOnSpawn = false,
             ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
             Enabled = false,
