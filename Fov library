@@ -6,351 +6,381 @@ local FovLibrary = {}
 local Circle = {}
 Circle.__index = Circle
 
-local DEFAULTS = {
-	Name = "Fov",
-	DisplayOrder = 100,
-	Radius = 125,
-	Visible = true,
-	FollowMouse = true,
-	Color = Color3.fromRGB(255, 255, 255),
-	Transparency = 0,
-	Thickness = 1,
-	Outline = true,
-	OutlineColor = Color3.fromRGB(0, 0, 0),
-	OutlineTransparency = 0,
-	Filled = true,
-	FillColor = Color3.fromRGB(255, 255, 255),
-	FillTransparency = 0.8,
-	Gradient = true,
-	GradientColor = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(143, 135, 255)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
-	}),
-	GradientRotation = -90,
-	Shadow = true,
-	ShadowColor = Color3.fromRGB(169, 150, 249),
-	ShadowTransparency = 0.5,
-	ShadowBlurRadius = UDim.new(0, 20),
-	ShadowOffset = UDim2.fromOffset(0, 0),
-	ShadowSpread = UDim2.fromOffset(0, 0),
-	ShadowShowBehindParent = false,
+local Defaults = table.freeze({
+    Visible = true,
+    Radius = 137.5, -- Preserves your original 275 x 275 circle.
+    PositionMode = "Center", -- "Center", "Mouse", or "Custom".
+    Position = Vector2.new(0, 0), -- Canvas-local pixels, used in Custom mode.
+    Offset = Vector2.new(0, 0),
+    DisplayOrder = 10,
+
+    Color = Color3.fromRGB(255, 255, 255),
+    Transparency = 0,
+    Thickness = 1,
+    Outline = true,
+    OutlineColor = Color3.fromRGB(0, 0, 0),
+    OutlineTransparency = 0,
+
+    Fill = true,
+    FillColor = Color3.fromRGB(255, 255, 255),
+    FillTransparency = 0.8,
+    Gradient = true,
+    GradientColor1 = Color3.fromRGB(0, 0, 0),
+    GradientColor2 = Color3.fromRGB(0, 36, 255),
+    GradientRotation = -180,
+
+    Animated = true,
+    AnimationMode = "Rotate + flow", -- Also accepts "Rotate" or "Flow".
+    AnimationSpeed = 0.2, -- Cycles per second; one cycle takes five seconds.
+    AnimationAmount = 0.25, -- UIGradient offset amplitude, in relative units.
+
+    Glow = true,
+    GlowColor = Color3.fromRGB(51, 44, 255),
+    GlowTransparency = 0.5,
+    GlowSize = 20,
+    GlowSpread = 1,
+    GlowPulse = true,
+    GlowPulseAmount = 0.35,
+})
+
+FovLibrary.Defaults = Defaults
+
+local Ranges = {
+    Radius = { 1, 4096 },
+    DisplayOrder = { -10000, 10000 },
+    Transparency = { 0, 1 },
+    Thickness = { 0.5, 12 },
+    OutlineTransparency = { 0, 1 },
+    FillTransparency = { 0, 1 },
+    AnimationSpeed = { 0, 10 },
+    AnimationAmount = { 0, 0.5 },
+    GlowTransparency = { 0, 1 },
+    GlowSize = { 0, 128 },
+    GlowSpread = { 0, 64 },
+    GlowPulseAmount = { 0, 1 },
 }
 
-local function isFinite(value)
-	return type(value) == "number" and value == value and math.abs(value) < math.huge
-end
-
-local function isNonNegative(value)
-	return isFinite(value) and value >= 0
-end
-
-local function isTransparency(value)
-	return isFinite(value) and value >= 0 and value <= 1
-end
-
-local function isBoolean(value)
-	return type(value) == "boolean"
-end
-
-local function isColor(value)
-	return typeof(value) == "Color3"
-end
-
-local function isUDim2(value)
-	return typeof(value) == "UDim2"
-		and isFinite(value.X.Scale) and isFinite(value.X.Offset)
-		and isFinite(value.Y.Scale) and isFinite(value.Y.Offset)
-end
-
-local VALIDATORS = {
-	Name = function(value)
-		return type(value) == "string" and #value > 0
-	end,
-	Parent = function(value)
-		return typeof(value) == "Instance"
-	end,
-	DisplayOrder = function(value)
-		return isFinite(value) and value % 1 == 0
-	end,
-	Position = function(value)
-		return typeof(value) == "Vector2" and isFinite(value.X) and isFinite(value.Y)
-	end,
-	Radius = isNonNegative,
-	Visible = isBoolean,
-	FollowMouse = isBoolean,
-	Color = isColor,
-	Transparency = isTransparency,
-	Thickness = isNonNegative,
-	Outline = isBoolean,
-	OutlineColor = isColor,
-	OutlineTransparency = isTransparency,
-	Filled = isBoolean,
-	FillColor = isColor,
-	FillTransparency = isTransparency,
-	Gradient = isBoolean,
-	GradientColor = function(value)
-		return typeof(value) == "ColorSequence"
-	end,
-	GradientRotation = isFinite,
-	Shadow = isBoolean,
-	ShadowColor = isColor,
-	ShadowTransparency = isTransparency,
-	ShadowBlurRadius = function(value)
-		return typeof(value) == "UDim" and isNonNegative(value.Scale) and isNonNegative(value.Offset)
-	end,
-	ShadowOffset = isUDim2,
-	ShadowSpread = isUDim2,
-	ShadowShowBehindParent = isBoolean,
+local Choices = {
+    PositionMode = { Center = true, Mouse = true, Custom = true },
+    AnimationMode = { Rotate = true, Flow = true, ["Rotate + flow"] = true },
 }
 
-local function mergeOptions(current, changes)
-	assert(type(changes) == "table", "FovLibrary: options must be a table")
-	local result = table.clone(current)
-	for key, value in pairs(changes) do
-		local validator = VALIDATORS[key]
-		assert(validator, "FovLibrary: unknown option " .. tostring(key))
-		assert(validator(value), "FovLibrary: invalid value for " .. tostring(key))
-		result[key] = value
-	end
-	-- Supplying a fixed position implicitly stops tracking unless explicitly overridden.
-	if changes.Position ~= nil and changes.FollowMouse == nil then
-		result.FollowMouse = false
-	end
-	return result
+local Active = {}
+local RenderConnection
+
+local function IsFinite(Value)
+    return Value == Value and Value > -math.huge and Value < math.huge
 end
 
-local function roundedFrame(name, parent)
-	local frame = Instance.new("Frame")
-	frame.Name = name
-	frame.BorderSizePixel = 0
-	frame.BackgroundTransparency = 1
-	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.Position = UDim2.fromScale(0.5, 0.5)
-	frame.Size = UDim2.fromScale(1, 1)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = frame
-	frame.Parent = parent
-	return frame
+local function MergeSettings(Current, Changes)
+    assert(type(Changes) == "table", "FovLibrary: settings must be a table")
+    local Next = table.clone(Current)
+
+    for Key, Value in pairs(Changes) do
+        local Default = Defaults[Key]
+        assert(Default ~= nil, "FovLibrary: unknown setting " .. tostring(Key))
+        assert(typeof(Value) == typeof(Default), "FovLibrary: wrong type for " .. Key)
+
+        if typeof(Value) == "number" then
+            assert(IsFinite(Value), "FovLibrary: " .. Key .. " must be finite")
+            local Limits = Ranges[Key]
+            if Limits then
+                Value = math.clamp(Value, Limits[1], Limits[2])
+            end
+            if Key == "DisplayOrder" then
+                Value = math.round(Value)
+            end
+        elseif typeof(Value) == "Vector2" then
+            assert(IsFinite(Value.X) and IsFinite(Value.Y), "FovLibrary: invalid " .. Key)
+        elseif Choices[Key] then
+            assert(Choices[Key][Value], "FovLibrary: invalid value for " .. Key)
+        end
+
+        Next[Key] = Value
+    end
+
+    return Next
 end
 
-function Circle:_assertAlive()
-	assert(not self._destroyed, "FovLibrary: circle has been destroyed")
+local function New(ClassName, Properties, Parent)
+    local Object = Instance.new(ClassName)
+    for Key, Value in pairs(Properties) do
+        Object[Key] = Value
+    end
+    Object.Parent = Parent
+    return Object
 end
 
-function Circle:_resolvePosition()
-	if self._options.FollowMouse then
-		return UserInputService:GetMouseLocation()
-	end
-	if self._options.Position ~= nil then
-		return self._options.Position
-	end
-	local camera = workspace.CurrentCamera
-	return (camera and camera.ViewportSize or self.Gui.AbsoluteSize) * 0.5
+local function Round(Parent)
+    return New("UICorner", { CornerRadius = UDim.new(0.5, 0) }, Parent)
 end
 
-function Circle:_updatePosition()
-	local position = self:_resolvePosition()
-	if position ~= self._position then
-		self._position = position
-		self.Frame.Position = UDim2.fromOffset(position.X, position.Y)
-	end
+local function Stroke(Parent, Name)
+    return New("UIStroke", {
+        Name = Name,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        LineJoinMode = Enum.LineJoinMode.Round,
+        Thickness = 1,
+    }, Parent)
 end
 
-function Circle:_syncTracking()
-	local options = self._options
-	local needsTracking = options.Visible and options.Radius > 0
-		and (options.FollowMouse or options.Position == nil)
-	if needsTracking and not self._connection then
-		self._connection = RunService.RenderStepped:Connect(function()
-			self:_updatePosition()
-		end)
-	elseif not needsTracking and self._connection then
-		self._connection:Disconnect()
-		self._connection = nil
-	end
+function Circle:_Place()
+    local Settings = self._settings
+    local Offset = Settings.Offset
+
+    if Settings.PositionMode == "Center" then
+        self.Parts.Root.Position = UDim2.new(0.5, Offset.X, 0.5, Offset.Y)
+    else
+        local Position = Settings.Position
+        if Settings.PositionMode == "Mouse" then
+            -- Both values are screen-space coordinates, including any GUI inset.
+            Position = UserInputService:GetMouseLocation() - self.Parts.Canvas.AbsolutePosition
+        end
+        Position += Offset
+        self.Parts.Root.Position = UDim2.fromOffset(Position.X, Position.Y)
+    end
 end
 
-function Circle:_apply()
-	local options = self._options
-	self.Gui.Name = options.Name
-	self.Gui.DisplayOrder = options.DisplayOrder
-	self.Gui.Enabled = options.Visible
-	self.Frame.Size = UDim2.fromOffset(options.Radius * 2, options.Radius * 2)
-	self.Frame.Visible = options.Radius > 0
-	self.Fill.Visible = options.Filled
-	self.Fill.BackgroundColor3 = options.FillColor
-	self.Fill.BackgroundTransparency = options.FillTransparency
-	self.Gradient.Enabled = options.Gradient
-	self.Gradient.Color = options.GradientColor
-	self.Gradient.Rotation = options.GradientRotation
-	if self.Shadow then
-		self.Shadow.Enabled = options.Shadow
-		self.Shadow.Color = options.ShadowColor
-		self.Shadow.Transparency = options.ShadowTransparency
-		self.Shadow.BlurRadius = options.ShadowBlurRadius
-		self.Shadow.Offset = options.ShadowOffset
-		self.Shadow.Spread = options.ShadowSpread
-		self.Shadow.ShowBehindParent = options.ShadowShowBehindParent
-	end
+function Circle:_Animate()
+    local Settings = self._settings
+    local Parts = self.Parts
+    local Phase = self._phase
+    local Rotation = Settings.GradientRotation
+    local Offset = Vector2.new(0, 0)
 
-	-- Separate concentric frames avoid requiring UIStroke.BorderOffset.
-	for index, ring in ipairs(self._rings) do
-		local isColorRing = index == 2
-		local offset = options.Outline and (index - 1) * options.Thickness or 0
-		ring.Frame.Size = UDim2.new(1, offset * 2, 1, offset * 2)
-		ring.Frame.Visible = options.Thickness > 0 and (isColorRing or options.Outline)
-		ring.Stroke.Thickness = options.Thickness
-		ring.Stroke.Color = isColorRing and options.Color or options.OutlineColor
-		ring.Stroke.Transparency = isColorRing and options.Transparency or options.OutlineTransparency
-	end
+    if Settings.Animated and Settings.Gradient and Settings.Fill then
+        if Settings.AnimationMode ~= "Flow" then
+            Rotation += math.deg(Phase)
+        end
+        if Settings.AnimationMode ~= "Rotate" then
+            Offset = Vector2.new(math.sin(Phase), math.cos(Phase)) * Settings.AnimationAmount
+        end
+    end
 
-	self.Gui.Parent = options.Parent
-	self:_updatePosition()
-	self:_syncTracking()
+    -- Only gradient properties move. The rounded fill and circle remain fixed.
+    Parts.Gradient.Rotation = Rotation % 360
+    Parts.Gradient.Offset = Offset
+
+    local Transparency = Settings.GlowTransparency
+    if Settings.Animated and Settings.GlowPulse then
+        local Wave = (1 - math.cos(Phase)) * 0.5
+        Transparency += (1 - Transparency) * Settings.GlowPulseAmount * Wave
+    end
+    Parts.Glow.Transparency = Transparency
 end
 
-function FovLibrary.new(options)
-	assert(RunService:IsClient(), "FovLibrary must be used on the client")
-	if options == nil then
-		options = {}
-	end
-	local settings = mergeOptions(DEFAULTS, options)
-	if not settings.Parent then
-		local player = Players.LocalPlayer
-		assert(player, "FovLibrary: LocalPlayer is unavailable")
-		settings.Parent = player:WaitForChild("PlayerGui")
-	end
+function Circle:_Apply()
+    local Settings = self._settings
+    local Parts = self.Parts
+    local Thickness = Settings.Thickness
 
-	local gui = Instance.new("ScreenGui")
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.ScreenInsets = Enum.ScreenInsets.None
-	gui.ClipToDeviceSafeArea = false
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	local frame = roundedFrame("FovBase_Frame", gui)
-	local fill = roundedFrame("FovFill_Frame", frame)
-	local gradient = Instance.new("UIGradient")
-	gradient.Parent = fill
-	-- UIShadow is optional so the overlay still loads on clients without this class.
-	local shadowSupported, shadow = pcall(Instance.new, "UIShadow")
-	if shadowSupported then
-		shadow.Name = "UIShadow"
-		shadow.Parent = fill
-	else
-		shadow = nil
-	end
-	local rings = {}
-	for _, name in ipairs({ "InnerOutline", "ColorRing", "OuterOutline" }) do
-		local ring = roundedFrame(name, frame)
-		ring.ZIndex = 2
-		local stroke = Instance.new("UIStroke")
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Parent = ring
-		table.insert(rings, { Frame = ring, Stroke = stroke })
-	end
+    Parts.Gui.Enabled = Settings.Visible
+    Parts.Gui.DisplayOrder = Settings.DisplayOrder
+    Parts.Root.Size = UDim2.fromOffset(Settings.Radius * 2, Settings.Radius * 2)
 
-	local self = setmetatable({
-		Gui = gui,
-		Frame = frame,
-		Fill = fill,
-		Gradient = gradient,
-		Shadow = shadow,
-		_options = settings,
-		_rings = rings,
-		_destroyed = false,
-	}, Circle)
-	self._destroyConnection = gui.Destroying:Connect(function()
-		self:Destroy()
-	end)
-	-- Clean up partial construction if Roblox rejects a property or parent assignment.
-	local ok, err = pcall(function()
-		self:_apply()
-	end)
-	if not ok then
-		self:Destroy()
-		error(err, 2)
-	end
-	return self
+    Parts.Stroke.Color = Settings.Color
+    Parts.Stroke.Transparency = Settings.Transparency
+    Parts.Stroke.Thickness = Thickness
+    Parts.Stroke.BorderOffset = UDim.new(0, Settings.Outline and Thickness or 0)
+
+    for Index, Outline in ipairs({ Parts.InnerOutline, Parts.OuterOutline }) do
+        Outline.Enabled = Settings.Outline
+        Outline.Color = Settings.OutlineColor
+        Outline.Transparency = Settings.OutlineTransparency
+        Outline.Thickness = Thickness
+        Outline.BorderOffset = UDim.new(0, (Index - 1) * Thickness * 2)
+    end
+
+    Parts.Fill.Visible = Settings.Fill
+    Parts.Fill.BackgroundColor3 = Settings.FillColor
+    Parts.Fill.BackgroundTransparency = Settings.FillTransparency
+    Parts.Gradient.Enabled = Settings.Gradient
+    Parts.Gradient.Color = ColorSequence.new(Settings.GradientColor1, Settings.GradientColor2)
+
+    Parts.Glow.Enabled = Settings.Glow
+    Parts.Glow.Color = Settings.GlowColor
+    Parts.Glow.BlurRadius = UDim.new(0, Settings.GlowSize)
+    Parts.Glow.Spread = UDim2.fromOffset(Settings.GlowSpread, Settings.GlowSpread)
+
+    self:_Place()
+    self:_Animate()
 end
 
-function Circle:Update(options)
-	self:_assertAlive()
-	local previous = self._options
-	self._options = mergeOptions(previous, options)
-	local ok, err = pcall(function()
-		self:_apply()
-	end)
-	if not ok then
-		self._options = previous
-		self:_apply()
-		error(err, 2)
-	end
-	return self
+function Circle:Update(Changes)
+    assert(not self._destroyed, "FovLibrary: this circle has been destroyed")
+    -- Validate the entire patch before committing any setting.
+    self._settings = MergeSettings(self._settings, Changes)
+    self:_Apply()
+    return self
 end
 
-function Circle:SetRadius(radius)
-	return self:Update({ Radius = radius })
+function Circle:GetSettings()
+    return table.clone(self._settings)
 end
 
-function Circle:SetVisible(visible)
-	return self:Update({ Visible = visible })
+function Circle:SetVisible(Visible)
+    return self:Update({ Visible = Visible })
 end
 
-function Circle:SetFollowMouse(enabled)
-	return self:Update({ FollowMouse = enabled })
+function Circle:SetRadius(Radius)
+    return self:Update({ Radius = Radius })
 end
 
-function Circle:SetPosition(position)
-	return self:Update({ Position = position, FollowMouse = false })
+function Circle:SetPosition(Position)
+    return self:Update({ PositionMode = "Custom", Position = Position })
 end
 
-function Circle:SetColor(color)
-	return self:Update({ Color = color })
-end
+function Circle:_Release()
+    if self._destroyed then
+        return
+    end
+    self._destroyed = true
+    Active[self] = nil
 
-function Circle:SetFilled(filled)
-	return self:Update({ Filled = filled })
-end
-
-function Circle:Center()
-	self:_assertAlive()
-	self._options.Position = nil
-	self._options.FollowMouse = false
-	self:_apply()
-	return self
-end
-
-function Circle:GetPosition()
-	self:_assertAlive()
-	return self:_resolvePosition()
-end
-
-function Circle:GetOptions()
-	self:_assertAlive()
-	return table.clone(self._options)
-end
-
-function Circle:ContainsPoint(point)
-	self:_assertAlive()
-	assert(VALIDATORS.Position(point), "FovLibrary: point must be a finite Vector2")
-	return (point - self:GetPosition()).Magnitude <= self._options.Radius
+    if self._destroyConnection then
+        self._destroyConnection:Disconnect()
+        self._destroyConnection = nil
+    end
+    if next(Active) == nil and RenderConnection then
+        RenderConnection:Disconnect()
+        RenderConnection = nil
+    end
 end
 
 function Circle:Destroy()
-	if self._destroyed then
-		return
-	end
-	self._destroyed = true
-	if self._connection then
-		self._connection:Disconnect()
-		self._connection = nil
-	end
-	if self._destroyConnection then
-		self._destroyConnection:Disconnect()
-		self._destroyConnection = nil
-	end
-	self.Gui:Destroy()
+    if self._destroyed then
+        return
+    end
+    self:_Release()
+    self.Parts.Gui:Destroy()
+end
+
+function FovLibrary:Create(Options)
+    assert(RunService:IsClient(), "FovLibrary must run on the client")
+    assert(Options == nil or type(Options) == "table", "FovLibrary: options must be a table")
+    Options = table.clone(Options or {})
+    local Parent = Options.Parent
+    Options.Parent = nil
+    local Settings = MergeSettings(Defaults, Options)
+
+    if Parent == nil then
+        local Player = Players.LocalPlayer
+        assert(Player, "FovLibrary: LocalPlayer is unavailable")
+        Parent = Player:WaitForChild("PlayerGui")
+    end
+    assert(typeof(Parent) == "Instance", "FovLibrary: Parent must be an Instance")
+
+    -- Use the native shadow requested by the supplied design. Fail clearly on
+    -- clients without UIShadow instead of silently replacing the glow effect.
+    local Supported, Glow = pcall(Instance.new, "UIShadow")
+    assert(Supported, "FovLibrary requires a Roblox client with native UIShadow support")
+
+    local Gui
+    local Success, Result = pcall(function()
+        Gui = New("ScreenGui", {
+            Name = "Fov Library",
+            IgnoreGuiInset = true,
+            ResetOnSpawn = false,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+            Enabled = false,
+        }, nil)
+
+        local Canvas = New("Frame", {
+            Name = "Canvas",
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Size = UDim2.fromScale(1, 1),
+            Active = false,
+        }, Gui)
+
+        local Root = New("Frame", {
+            Name = "FovCircle_Frame",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ClipsDescendants = false, -- Keep the outer shadow visible.
+            Active = false,
+        }, Canvas)
+        Round(Root)
+
+        local Fill = New("Frame", {
+            Name = "FovFill_Frame",
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            BorderSizePixel = 0,
+            Size = UDim2.fromScale(1, 1),
+            Active = false,
+        }, Root)
+        Round(Fill)
+
+        local Gradient = New("UIGradient", { Name = "FovFill_Gradient" }, Fill)
+        Glow.Name = "FovGlow"
+        Glow.ShowBehindParent = false
+        Glow.Parent = Root
+
+        local Self = setmetatable({
+            _settings = Settings,
+            _phase = 0,
+            _destroyed = false,
+            Parts = {
+                Gui = Gui,
+                Canvas = Canvas,
+                Root = Root,
+                Fill = Fill,
+                Gradient = Gradient,
+                Glow = Glow,
+                InnerOutline = Stroke(Root, "InnerOutline"),
+                Stroke = Stroke(Root, "CircleStroke"),
+                OuterOutline = Stroke(Root, "OuterOutline"),
+            },
+        }, Circle)
+
+        Gui.Parent = Parent
+        Self:_Apply()
+        return Self
+    end)
+
+    if not Success then
+        if Gui then
+            Gui:Destroy()
+        end
+        Glow:Destroy()
+        error("FovLibrary could not build the native UI: " .. tostring(Result), 2)
+    end
+
+    local Self = Result
+    Self._destroyConnection = Gui.Destroying:Connect(function()
+        Self:_Release()
+    end)
+    Active[Self] = true
+
+    if not RenderConnection then
+        RenderConnection = RunService.RenderStepped:Connect(function(Delta)
+            for Item in pairs(Active) do
+                if Item._settings.Visible and Item.Parts.Gui.Enabled then
+                    local Config = Item._settings
+                    if Config.PositionMode == "Mouse" then
+                        Item:_Place()
+                    end
+                    if Config.Animated then
+                        Item._phase = (Item._phase + Delta * Config.AnimationSpeed * math.pi * 2) % (math.pi * 2)
+                        Item:_Animate()
+                    end
+                end
+            end
+        end)
+    end
+
+    return Self
+end
+
+function FovLibrary:DestroyAll()
+    local Items = {}
+    for Item in pairs(Active) do
+        table.insert(Items, Item)
+    end
+    for _, Item in ipairs(Items) do
+        Item:Destroy()
+    end
 end
 
 return FovLibrary
