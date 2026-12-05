@@ -30,9 +30,8 @@ local Defaults = table.freeze({
     GradientRotation = -180,
 
     Animated = true,
-    AnimationMode = "Rotate + flow", -- Also accepts "Rotate" or "Flow".
+    AnimationMode = "Rotate",
     AnimationSpeed = 0.2, -- Cycles per second; one cycle takes five seconds.
-    AnimationAmount = 0.25, -- UIGradient offset amplitude, in relative units.
 
     Glow = true,
     GlowColor = Color3.fromRGB(51, 44, 255),
@@ -53,7 +52,6 @@ local Ranges = {
     OutlineTransparency = { 0, 1 },
     FillTransparency = { 0, 1 },
     AnimationSpeed = { 0, 10 },
-    AnimationAmount = { 0, 0.5 },
     GlowTransparency = { 0, 1 },
     GlowSize = { 0, 128 },
     GlowSpread = { 0, 64 },
@@ -62,7 +60,7 @@ local Ranges = {
 
 local Choices = {
     PositionMode = { Center = true, Mouse = true, Custom = true },
-    AnimationMode = { Rotate = true, Flow = true, ["Rotate + flow"] = true },
+    AnimationMode = { Rotate = true },
 }
 
 local Active = {}
@@ -146,20 +144,13 @@ function Circle:_Animate()
     local Parts = self.Parts
     local Phase = self._phase
     local Rotation = Settings.GradientRotation
-    local Offset = Vector2.new(0, 0)
 
     if Settings.Animated and Settings.Gradient and Settings.Fill then
-        if Settings.AnimationMode ~= "Flow" then
-            Rotation += math.deg(Phase)
-        end
-        if Settings.AnimationMode ~= "Rotate" then
-            Offset = Vector2.new(math.sin(Phase), math.cos(Phase)) * Settings.AnimationAmount
-        end
+        Rotation += math.deg(Phase)
     end
 
-    -- Only gradient properties move. The rounded fill and circle remain fixed.
     Parts.Gradient.Rotation = Rotation % 360
-    Parts.Gradient.Offset = Offset
+    Parts.Gradient.Offset = Vector2.new(0, 0)
 
     local Transparency = Settings.GlowTransparency
     if Settings.Animated and Settings.GlowPulse then

@@ -33,9 +33,8 @@ local Circle = FovLibrary:Create({
     GlowPulseAmount = 0.35,
 
     Animated = true,
-    AnimationMode = "Rotate", -- "Rotate", "Flow", or "Rotate + flow".
+    AnimationMode = "Rotate",
     AnimationSpeed = 0.2, -- Cycles per second.
-    AnimationAmount = 0.25,
 })
 
 return Circle
