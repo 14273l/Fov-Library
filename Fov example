@@ -5,9 +5,7 @@ local FovLibrary = loadstring(game:HttpGet(
 local Circle = FovLibrary:Create({
     Visible = true,
     Radius = 137.5, -- Pixels; 275px diameter.
-    PositionMode = "Center", -- "Center", "Mouse", or "Custom".
-    Position = Vector2.new(500, 350), -- Used only in Custom mode.
-    Offset = Vector2.new(0, 0),
+    PositionMode = "Center", -- "Center" or "Mouse"; no manual position offsets.
 
     Color = Color3.fromRGB(255, 255, 255),
     Transparency = 0,

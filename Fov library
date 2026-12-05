@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 
 local FovLibrary = {}
 local Circle = {}
@@ -9,9 +10,7 @@ Circle.__index = Circle
 local Defaults = table.freeze({
     Visible = true,
     Radius = 137.5, -- Preserves your original 275 x 275 circle.
-    PositionMode = "Center", -- "Center", "Mouse", or "Custom".
-    Position = Vector2.new(0, 0), -- Canvas-local pixels, used in Custom mode.
-    Offset = Vector2.new(0, 0),
+    PositionMode = "Center", -- "Center" or "Mouse"; no manual position offsets.
     DisplayOrder = 10,
 
     Color = Color3.fromRGB(255, 255, 255),
@@ -59,7 +58,7 @@ local Ranges = {
 }
 
 local Choices = {
-    PositionMode = { Center = true, Mouse = true, Custom = true },
+    PositionMode = { Center = true, Mouse = true },
     AnimationMode = { Rotate = true },
 }
 
@@ -88,8 +87,6 @@ local function MergeSettings(Current, Changes)
             if Key == "DisplayOrder" then
                 Value = math.round(Value)
             end
-        elseif typeof(Value) == "Vector2" then
-            assert(IsFinite(Value.X) and IsFinite(Value.Y), "FovLibrary: invalid " .. Key)
         elseif Choices[Key] then
             assert(Choices[Key][Value], "FovLibrary: invalid value for " .. Key)
         end
@@ -124,18 +121,15 @@ end
 
 function Circle:_Place()
     local Settings = self._settings
-    local Offset = Settings.Offset
+    local Parts = self.Parts
 
-    if Settings.PositionMode == "Center" then
-        self.Parts.Root.Position = UDim2.new(0.5, Offset.X, 0.5, Offset.Y)
+    if Settings.PositionMode == "Mouse" then
+        -- Convert screen-space mouse coordinates to the canvas's GUI space.
+        local GuiInset = GuiService:GetGuiInset()
+        local Position = UserInputService:GetMouseLocation() - GuiInset - Parts.Canvas.AbsolutePosition
+        Parts.Root.Position = UDim2.fromOffset(Position.X, Position.Y)
     else
-        local Position = Settings.Position
-        if Settings.PositionMode == "Mouse" then
-            -- Both values are screen-space coordinates, including any GUI inset.
-            Position = UserInputService:GetMouseLocation() - self.Parts.Canvas.AbsolutePosition
-        end
-        Position += Offset
-        self.Parts.Root.Position = UDim2.fromOffset(Position.X, Position.Y)
+        Parts.Root.Position = UDim2.fromScale(0.5, 0.5)
     end
 end
 
@@ -217,10 +211,6 @@ function Circle:SetRadius(Radius)
     return self:Update({ Radius = Radius })
 end
 
-function Circle:SetPosition(Position)
-    return self:Update({ PositionMode = "Custom", Position = Position })
-end
-
 function Circle:_Release()
     if self._destroyed then
         return
@@ -271,6 +261,9 @@ function FovLibrary:Create(Options)
         Gui = New("ScreenGui", {
             Name = "Fov Library",
             IgnoreGuiInset = true,
+            ScreenInsets = Enum.ScreenInsets.None,
+            SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
+            ClipToDeviceSafeArea = false,
             ResetOnSpawn = false,
             ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
             Enabled = false,
